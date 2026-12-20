@@ -26,15 +26,26 @@ printf '%s\n' "$launch"
 grep -Eq '^Status: ok' <<< "$launch"
 pid=$(adb shell pidof -s "$package" | tr -d '\r')
 [[ "$pid" =~ ^[0-9]+$ ]]
+foreground() {
+  adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+}
+
 for i in {1..6}; do
   sleep 5
+  # A first-run Android permission prompt can cover the activity. Dismiss only
+  # that prompt and require the app itself to regain focus.
+  if [[ "$(foreground)" == *permissioncontroller*GrantPermissionsActivity* ]]; then
+    echo "Dismissing the system permission prompt"
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  fi
   current=$(adb shell pidof -s "$package" | tr -d '\r')
   [[ "$current" == "$pid" ]]
 done
-resumed=$(adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity')
+resumed=$(foreground)
 printf '%s\n' "$resumed"
 grep -Fq "$package/" <<< "$resumed"
-if adb logcat -b crash -d | grep -F "Process: $package,"; then
+if adb logcat -b crash -d | grep -F -e "Process: $package," -e ">>> $package <<<"; then
   diagnostics
   exit 1
 fi
