@@ -1,0 +1,46 @@
+name: TikTok launch test
+
+on:
+  workflow_call:
+    inputs:
+      artifact:
+        type: string
+        required: true
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/check-launch.sh']
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.artifact != ''
+        with:
+          name: ${{ inputs.artifact }}
+      - name: Get the latest published build for standalone tests
+        if: inputs.artifact == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern 'tiktok-rv-original.apk*'
+      - run: sha256sum --check tiktok-rv-original.apk.sha256
+      - name: Allow the runner to use KVM
+        run: sudo chgrp "$(id -gn)" /dev/kvm && sudo chmod g+rw /dev/kvm
+      - name: Install and launch the signed APK
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/check-launch.sh
