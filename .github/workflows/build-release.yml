@@ -13,35 +13,28 @@ on:
       - ".github/release-trigger"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: tiktok-rv-release
+  cancel-in-progress: false
 
 jobs:
   build:
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      revision: ${{ steps.version.outputs.revision }}
+      artifact: ${{ steps.version.outputs.artifact }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Resolve release changelog
-        env:
-          DISPATCH_CHANGELOG: ${{ inputs.upstream_changelog }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ "${{ github.event_name }}" = "push" ] && [ -s ".github/release-trigger" ]; then
-            CHANGELOG=$(cat .github/release-trigger)
-          else
-            CHANGELOG="${DISPATCH_CHANGELOG:-No detailed upstream changelog was supplied for this build.}"
-          fi
-
-          {
-            echo 'UPSTREAM_CHANGELOG<<EOF'
-            echo "$CHANGELOG"
-            echo 'EOF'
-          } >> "$GITHUB_ENV"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -131,6 +124,33 @@ jobs:
           echo "==> TikTok version: $VERSION_NAME"
           sed -n '1,3p' <<< "$BADGING"
 
+      - name: Set the fork revision and test link cleanup and update checks
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TIKTOK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          revision=1
+          while gh release view "v${TIKTOK_VERSION}-fixed.$revision" >/dev/null 2>&1; do
+            ((revision+=1))
+          done
+          tag="v${TIKTOK_VERSION}-fixed.$revision"
+          echo "Building $tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$TIKTOK_VERSION" >> "$GITHUB_OUTPUT"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "artifact=tiktok-rv-release-$TIKTOK_VERSION" >> "$GITHUB_OUTPUT"
+          src=revanced-patches/extensions/tiktok/src/main/java/app/revanced/extension/tiktok
+          release="$src/settings/preference/ForkRelease.java"
+          sed -i "s/TAG = \"local\"/TAG = \"$tag\"/" "$release"
+          grep -F "TAG = \"$tag\"" "$release"
+          classes=$(mktemp -d)
+          javac -d "$classes" "$release" "$src/share/TikTokLinks.java" tests/{ForkRelease,TikTokLinks}Test.java
+          java -cp "$classes" app.revanced.extension.tiktok.settings.preference.ForkReleaseTest
+          java -cp "$classes" app.revanced.extension.tiktok.share.TikTokLinksTest
+
       - name: Build ReVanced patches
         env:
           ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.actor }}
@@ -164,7 +184,7 @@ jobs:
           wget -q "$CLI_URL" -O revanced-cli.jar
           wget -q https://github.com/REAndroid/APKEditor/releases/download/V1.4.1/APKEditor-1.4.1.jar -O APKEditor.jar
 
-      - name: Merge TikTok splits and apply all eight patches
+      - name: Merge TikTok splits and apply all nine patches
         shell: bash
         run: |
           set -euo pipefail
@@ -198,7 +218,8 @@ jobs:
           fi
 
           patches=("Settings" "Feed filter" "Downloads" "SIM spoof"
-                   "Remember clear display" "Show seekbar" "Playback speed" "Disable login requirement")
+                   "Remember clear display" "Show seekbar" "Playback speed" "Disable login requirement"
+                   "Sanitize sharing links")
           args=()
           for patch in "${patches[@]}"; do
             args+=(-e "$patch")
@@ -280,7 +301,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tiktok-rv-release-${{ env.TIKTOK_VERSION }}
+          name: ${{ steps.version.outputs.artifact }}
           path: |
             tiktok-rv-original.apk
             tiktok-rv-original.apk.sha256
@@ -288,19 +309,53 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub release
+  smoke:
+    needs: build
+    uses: ./.github/workflows/check-launch.yml
+    with:
+      artifact: ${{ needs.build.outputs.artifact }}
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+      - name: Resolve release changelog
         env:
-          GH_TOKEN: ${{ github.token }}
+          DISPATCH_CHANGELOG: ${{ inputs.upstream_changelog }}
         shell: bash
         run: |
           set -euo pipefail
 
-          [[ "$TIKTOK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
-          revision=1
-          while gh release view "v${TIKTOK_VERSION}-fixed.$revision" >/dev/null 2>&1; do
-            ((revision+=1))
-          done
-          TAG="v${TIKTOK_VERSION}-fixed.$revision"
+          if [ "${{ github.event_name }}" = "push" ] && [ -s ".github/release-trigger" ]; then
+            CHANGELOG=$(cat .github/release-trigger)
+          else
+            CHANGELOG="${DISPATCH_CHANGELOG:-No detailed upstream changelog was supplied for this build.}"
+          fi
+
+          {
+            echo 'UPSTREAM_CHANGELOG<<EOF'
+            echo "$CHANGELOG"
+            echo 'EOF'
+          } >> "$GITHUB_ENV"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TIKTOK_VERSION: ${{ needs.build.outputs.version }}
+          TAG: ${{ needs.build.outputs.tag }}
+          revision: ${{ needs.build.outputs.revision }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum --check tiktok-rv-original.apk.sha256
           TITLE="TikTok-RV ${TIKTOK_VERSION} (build $revision)"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           APK_SHA256=$(cut -d' ' -f1 tiktok-rv-original.apk.sha256)
@@ -318,17 +373,19 @@ jobs:
 
           ### Changes in this fork
 
-          The build now merges TikTok’s split APKs before applying ReVanced patches. This lets the patcher find the settings and feed code even when TikTok ships it in a separate module. The build also includes upstream fixes for [playback](https://github.com/thelok1s/tiktok-rv/pull/15) and [Clear Display](https://github.com/thelok1s/tiktok-rv/pull/16).
+          - ReVanced settings now follow the app language, with Russian and English labels.
+          - About the mod shows the exact fork build. Tap Check for updates to compare it with the latest GitHub release. The check runs only when you ask.
+          - Copying or sharing plain text now removes known tracking parameters from TikTok URLs while keeping timestamps and other options.
 
           ### Included patches
 
-          ReVanced confirmed all eight patches applied. These cover settings, feed filtering, downloads, SIM region, Clear Display memory, the seekbar, playback speed and browsing without signing in.
+          ReVanced confirmed all nine patches applied. These cover settings, feed filtering, downloads, SIM region, Clear Display memory, the seekbar, playback speed, browsing without signing in and link cleanup.
 
           ### Installation
           Release builds starting with v46.8.3-fixed.1 use the same signing key and should update normally. Very early test builds used disposable keys and must be uninstalled once before installing a release build.
 
           ### Verification
-          GitHub Actions checked the patch results, package name, version, manifest and signing certificate. These checks don’t test playback or sign-in on a device.
+          GitHub Actions checked the patch results, package name, version, manifest and signing certificate. An Android 15 emulator installed the signed APK, launched it and checked that the process survived for 30 seconds with TikTok in the foreground at the end. Playback and sign-in are outside this test.
 
           **APK SHA-256**
 

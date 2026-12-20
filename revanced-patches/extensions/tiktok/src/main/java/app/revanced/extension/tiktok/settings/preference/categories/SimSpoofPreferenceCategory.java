@@ -1,5 +1,7 @@
 package app.revanced.extension.tiktok.settings.preference.categories;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.content.Context;
 import android.preference.PreferenceScreen;
 import app.revanced.extension.tiktok.settings.Settings;
@@ -11,7 +13,7 @@ import app.revanced.extension.tiktok.settings.preference.TogglePreference;
 public class SimSpoofPreferenceCategory extends ConditionalPreferenceCategory {
     public SimSpoofPreferenceCategory(Context context, PreferenceScreen screen) {
         super(context, screen);
-        setTitle("Bypass regional restriction");
+        setTitle(text(context, "Регион SIM-карты", "Bypass regional restriction"));
     }
 
 
@@ -24,23 +26,23 @@ public class SimSpoofPreferenceCategory extends ConditionalPreferenceCategory {
     public void addPreferences(Context context) {
         addPreference(new TogglePreference(
                 context,
-                "Fake sim card info",
-                "Bypass regional restriction by fake sim card information.",
+                text(context, "Подменять данные SIM-карты", "Fake sim card info"),
+                text(context, "TikTok увидит указанные ниже страну и оператора.", "Bypass regional restriction by fake sim card information."),
                 Settings.SIM_SPOOF
         ));
         addPreference(new InputTextPreference(
                 context,
-                "Country ISO", "us, uk, jp, ...",
+                text(context, "Код страны", "Country ISO"), text(context, "Две буквы, например lv или jp", "us, uk, jp, ..."),
                 Settings.SIM_SPOOF_ISO
         ));
         addPreference(new InputTextPreference(
                 context,
-                "Operator mcc+mnc", "mcc+mnc",
+                text(context, "Код оператора", "Operator mcc+mnc"), text(context, "MCC и MNC вместе, например 24701", "mcc+mnc"),
                 Settings.SIMSPOOF_MCCMNC
         ));
         addPreference(new InputTextPreference(
                 context,
-                "Operator name", "Name of the operator.",
+                text(context, "Название оператора", "Operator name"), text(context, "Например, LMT", "Name of the operator."),
                 Settings.SIMSPOOF_OP_NAME
         ));
     }

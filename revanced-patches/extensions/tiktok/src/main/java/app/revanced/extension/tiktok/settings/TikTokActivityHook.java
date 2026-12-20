@@ -1,5 +1,7 @@
 package app.revanced.extension.tiktok.settings;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
@@ -72,7 +74,7 @@ public class TikTokActivityHook {
             for (int i = 0; i < params.length; i++) {
                 args[i] = defaultValue(params[i]);
             }
-            args[0] = "ReVanced settings";
+            args[0] = text(Utils.getContext(), "Настройки ReVanced", "ReVanced settings");
             // The icon is a reference type built via its no-arg constructor (as in the native
             // code). Guard against a primitive icon param so we leave its zero default in place
             // rather than overwriting it with null (which would fail to unbox).

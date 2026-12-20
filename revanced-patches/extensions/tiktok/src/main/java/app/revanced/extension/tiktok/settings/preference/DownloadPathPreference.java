@@ -1,5 +1,7 @@
 package app.revanced.extension.tiktok.settings.preference;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -106,7 +108,7 @@ public class DownloadPathPreference extends DialogPreference {
 
     @Override
     protected void onPrepareDialogBuilder(AlertDialog.Builder builder) {
-        builder.setTitle("Download Path");
+        builder.setTitle(text(getContext(), "Папка для загрузок", "Download Path"));
         builder.setPositiveButton(android.R.string.ok, (dialog, which) -> this.onClick(dialog, DialogInterface.BUTTON_POSITIVE));
         builder.setNegativeButton(android.R.string.cancel, null);
     }

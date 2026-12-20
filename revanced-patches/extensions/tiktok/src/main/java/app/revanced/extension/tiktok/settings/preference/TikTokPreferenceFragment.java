@@ -1,5 +1,7 @@
 package app.revanced.extension.tiktok.settings.preference;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.preference.Preference;
 import android.preference.PreferenceScreen;
 
@@ -37,10 +39,10 @@ public class TikTokPreferenceFragment extends AbstractPreferenceFragment {
 
         // Currently no resources can be compiled for TikTok (fails with aapt error).
         // So all TikTok Strings are hard coded in the extension.
-        restartDialogTitle = "Restart required";
-        restartDialogMessage = "Restart the app for this change to take effect.";
-        restartDialogButtonText = "Restart";
-        confirmDialogTitle = "Do you wish to proceed?";
+        restartDialogTitle = text(context, "Нужен перезапуск", "Restart required");
+        restartDialogMessage = text(context, "Чтобы применить изменения, перезапустите TikTok.", "Restart the app for this change to take effect.");
+        restartDialogButtonText = text(context, "Перезапустить", "Restart");
+        confirmDialogTitle = text(context, "Продолжить?", "Do you wish to proceed?");
 
         // The host AdPersonalizationActivity renders on a black background, so use dark-mode text
         // colors (white title / light-grey summary). Light-mode colours were black-on-black and

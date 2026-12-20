@@ -1,49 +1,31 @@
 package app.revanced.extension.tiktok.settings.preference;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.content.Context;
 import android.preference.Preference;
 import android.view.View;
 
 import app.revanced.extension.tiktok.Utils;
 
-/**
- * About entry for the tiktok-rv settings menu. Shows the current versions and opens the
- * project's GitHub repository when tapped.
- *
- * <p>Resources cannot be compiled into TikTok (aapt fails on its stripped resources), so this is
- * built in code rather than from XML.
- */
 @SuppressWarnings("deprecation")
 public class ReVancedTikTokAboutPreference extends Preference {
-
-    /**
-     * tiktok-rv release version. Bump this on each release (the releases are date-based, e.g.
-     * {@code v2026.06.16}). There is no runtime source for it, unlike the ReVanced Patches version.
-     */
-    public static final String TIKTOK_RV_VERSION = "v2026.06.16";
-
-    private static final String REPO_URL = "https://github.com/thelok1s/tiktok-rv";
-
     public ReVancedTikTokAboutPreference(Context context) {
         super(context);
-
-        String patchesVersion = app.revanced.extension.shared.Utils.getPatchesReleaseVersion();
-
-        setTitle("About tiktok-rv");
-        setSummary("tiktok-rv " + TIKTOK_RV_VERSION
-                + " · ReVanced Patches " + patchesVersion + "\n"
-                + "Based on ReVanced. Tap to open the GitHub repository.");
+        setTitle(text(context, "О моде", "About the mod"));
+        setSummary("TikTok-RV " + ForkRelease.TAG + "\n" + text(context,
+                "Неофициальный форк Pupokman на основе thelok1s/tiktok-rv. Открыть на GitHub.",
+                "Unofficial fork by Pupokman based on thelok1s/tiktok-rv. Open on GitHub."));
     }
 
     @Override
     protected void onClick() {
-        app.revanced.extension.shared.Utils.openLink(REPO_URL);
+        app.revanced.extension.shared.Utils.openLink(ForkRelease.URL);
     }
 
     @Override
     protected void onBindView(View view) {
         super.onBindView(view);
-
         Utils.setTitleAndSummaryColor(view);
     }
 }

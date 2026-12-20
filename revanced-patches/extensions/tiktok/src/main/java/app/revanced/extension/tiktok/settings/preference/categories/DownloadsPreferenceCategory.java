@@ -1,5 +1,7 @@
 package app.revanced.extension.tiktok.settings.preference.categories;
 
+import static app.revanced.extension.tiktok.Utils.text;
+
 import android.content.Context;
 import android.preference.PreferenceScreen;
 import app.revanced.extension.tiktok.settings.Settings;
@@ -11,7 +13,7 @@ import app.revanced.extension.tiktok.settings.preference.TogglePreference;
 public class DownloadsPreferenceCategory extends ConditionalPreferenceCategory {
     public DownloadsPreferenceCategory(Context context, PreferenceScreen screen) {
         super(context, screen);
-        setTitle("Downloads");
+        setTitle(text(context, "Загрузки", "Downloads"));
     }
 
     @Override
@@ -23,12 +25,12 @@ public class DownloadsPreferenceCategory extends ConditionalPreferenceCategory {
     public void addPreferences(Context context) {
         addPreference(new DownloadPathPreference(
                 context,
-                "Download path",
+                text(context, "Папка для загрузок", "Download path"),
                 Settings.DOWNLOAD_PATH
         ));
         addPreference(new TogglePreference(
                 context,
-                "Remove watermark", "",
+                text(context, "Убирать водяной знак", "Remove watermark"), "",
                 Settings.DOWNLOAD_WATERMARK
         ));
     }
