@@ -129,7 +129,7 @@ jobs:
 
           echo "==> Selected base: $BASE_APK_NAME"
           echo "==> TikTok version: $VERSION_NAME"
-          echo "$BADGING" | head -n 3
+          sed -n '1,3p' <<< "$BADGING"
 
       - name: Build ReVanced patches
         env:
@@ -164,57 +164,59 @@ jobs:
           wget -q "$CLI_URL" -O revanced-cli.jar
           wget -q https://github.com/REAndroid/APKEditor/releases/download/V1.4.1/APKEditor-1.4.1.jar -O APKEditor.jar
 
-      - name: Patch and merge TikTok
+      - name: Merge TikTok splits and apply all eight patches
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s nullglob
+          bundles=(revanced-patches/patches/build/libs/patches-*.rvp)
+          PATCH_BUNDLE=""
+          for bundle in "${bundles[@]}"; do
+            [[ "$bundle" == *sources* ]] && continue
+            PATCH_BUNDLE="$bundle"
+            break
+          done
+          test -s "$PATCH_BUNDLE" || { echo "::error::Missing patch bundle"; exit 1; }
 
-          PATCH_BUNDLE=$(find revanced-patches/patches/build/libs -type f -name 'patches-*.rvp' ! -name '*sources*' | head -n1)
-          if [ -z "$PATCH_BUNDLE" ] || [ ! -f "$PATCH_BUNDLE" ]; then
-            echo "ERROR: patch bundle not found"
-            exit 1
-          fi
-
-          java -jar revanced-cli.jar patch raw-base-original.apk \
-            -p "$PATCH_BUNDLE" \
-            -b \
-            -o unsigned-tiktok-original.apk \
-            --exclusive \
-            -e "Settings" \
-            -e "Feed filter" \
-            -e "Downloads" \
-            -e "SIM spoof" \
-            -e "Remember clear display" \
-            -e "Show seekbar" \
-            -e "Playback speed" \
-            -e "Disable login requirement"
-
-          SPLITS_DIR="$GITHUB_WORKSPACE/splits_to_merge_original"
-          SOURCE_DIR="$GITHUB_WORKSPACE/tiktok_original_dl"
-          rm -rf "$SPLITS_DIR"
-          mkdir -p "$SPLITS_DIR"
-
-          cp unsigned-tiktok-original.apk "$SPLITS_DIR/base.apk"
-
-          INCLUDED=0
-          for apk in "$SOURCE_DIR"/*.apk; do
-            [ -f "$apk" ] || continue
+          # Settings and feed classes can live in df_* dex splits.
+          SPLITS_DIR=$(mktemp -d)
+          cp raw-base-original.apk "$SPLITS_DIR/base.apk"
+          for apk in tiktok_original_dl/*.apk; do
             name=$(basename "$apk")
-            if [ "$name" = "$BASE_APK_NAME" ]; then
-              echo "Skipping original unpatched base: $name"
-              continue
-            fi
-            cp -f "$apk" "$SPLITS_DIR/$name"
+            [[ "$name" == "$BASE_APK_NAME" ]] && continue
+            [[ "$name" != base.apk ]] || { echo "::error::Duplicate base.apk"; exit 1; }
+            cp "$apk" "$SPLITS_DIR/"
             echo "Including original split: $name"
-            INCLUDED=$((INCLUDED + 1))
           done
 
-          echo "==> Included $INCLUDED original split APK(s) plus patched base"
-          find "$SPLITS_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f  %k KB\n' | sort
+          parts=("$SPLITS_DIR"/*.apk)
+          echo "Merging ${#parts[@]} APK(s) before patching"
+          if (( ${#parts[@]} > 1 )); then
+            java -jar APKEditor.jar m -i "$SPLITS_DIR" -o raw-merged.apk
+          else
+            cp raw-base-original.apk raw-merged.apk
+          fi
 
-          java -jar APKEditor.jar m \
-            -i "$SPLITS_DIR" \
-            -o unsigned-merged-original.apk
+          patches=("Settings" "Feed filter" "Downloads" "SIM spoof"
+                   "Remember clear display" "Show seekbar" "Playback speed" "Disable login requirement")
+          args=()
+          for patch in "${patches[@]}"; do
+            args+=(-e "$patch")
+          done
+          java -jar revanced-cli.jar patch raw-merged.apk -p "$PATCH_BUNDLE" -b \
+            -o unsigned-merged-original.apk --purge --exclusive "${args[@]}" 2>&1 | tee patch.log
+
+          # The CLI can write an APK and exit successfully after a patch fails.
+          for patch in "${patches[@]}"; do
+            if ! grep -Fq "INFO: \"$patch\" succeeded" patch.log; then
+              echo "::error::Missing success confirmation for $patch"
+              exit 1
+            fi
+          done
+          if grep -E 'SEVERE: .*failed' patch.log; then
+            echo "::error::ReVanced reported a patch failure"
+            exit 1
+          fi
 
       - name: Restore persistent release signing key
         env:
@@ -266,7 +268,10 @@ jobs:
           fi
 
           AAPT=$(find "$ANDROID_SDK_ROOT/build-tools" -type f -name aapt | sort -V | tail -n1)
-          "$AAPT" dump badging tiktok-rv-original.apk | head -n 5
+          FINAL_BADGING=$("$AAPT" dump badging tiktok-rv-original.apk)
+          sed -n '1,5p' <<< "$FINAL_BADGING"
+          grep -Fq "package: name='com.zhiliaoapp.musically'" <<< "$FINAL_BADGING"
+          grep -Fq "versionName='$TIKTOK_VERSION'" <<< "$FINAL_BADGING"
           unzip -l tiktok-rv-original.apk AndroidManifest.xml
           sha256sum tiktok-rv-original.apk | tee tiktok-rv-original.apk.sha256
 
@@ -290,8 +295,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          TAG="v${TIKTOK_VERSION}-fixed.1"
-          TITLE="TikTok-RV ${TIKTOK_VERSION} — fixed split build"
+          [[ "$TIKTOK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          revision=1
+          while gh release view "v${TIKTOK_VERSION}-fixed.$revision" >/dev/null 2>&1; do
+            ((revision+=1))
+          done
+          TAG="v${TIKTOK_VERSION}-fixed.$revision"
+          TITLE="TikTok-RV ${TIKTOK_VERSION} (build $revision)"
           NOTES_FILE="$RUNNER_TEMP/release-notes.md"
           APK_SHA256=$(cut -d' ' -f1 tiktok-rv-original.apk.sha256)
 
@@ -307,18 +317,18 @@ jobs:
           ${UPSTREAM_CHANGELOG:-No detailed upstream changelog was supplied for this build.}
 
           ### Changes in this fork
-          - selects the real TikTok base APK instead of a dynamic-feature split;
-          - keeps every required non-base split during the universal APK merge, preventing the splash-screen crash seen in newer TikTok builds;
-          - uses one persistent release signing key so releases from this fork can be installed as normal updates.
+
+          The build now merges TikTok’s split APKs before applying ReVanced patches. This lets the patcher find the settings and feed code even when TikTok ships it in a separate module. The build also includes upstream fixes for [playback](https://github.com/thelok1s/tiktok-rv/pull/15) and [Clear Display](https://github.com/thelok1s/tiktok-rv/pull/16).
 
           ### Included patches
-          ReVanced settings, feed ad filtering, downloads, SIM region spoof, remembered Clear Display, seekbar, playback speed, and optional login-requirement bypass.
+
+          ReVanced confirmed all eight patches applied. These cover settings, feed filtering, downloads, SIM region, Clear Display memory, the seekbar, playback speed and browsing without signing in.
 
           ### Installation
           Release builds starting with v46.8.3-fixed.1 use the same signing key and should update normally. Very early test builds used disposable keys and must be uninstalled once before installing a release build.
 
           ### Verification
-          Built by GitHub Actions. Before publication the workflow verifies package metadata, AndroidManifest.xml, the APK signature, and the expected signing certificate.
+          GitHub Actions checked the patch results, package name, version, manifest and signing certificate. These checks don’t test playback or sign-in on a device.
 
           **APK SHA-256**
 
@@ -329,19 +339,10 @@ jobs:
           \`B2:6B:CE:54:24:44:C1:26:40:48:57:C1:4D:36:47:0A:F3:24:52:E9:CE:D4:0A:34:A1:0C:FF:FB:47:10:1F:0F\`
           EOF
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" \
-              tiktok-rv-original.apk \
-              tiktok-rv-original.apk.sha256 \
-              signing-certificate.txt \
-              --clobber
-            gh release edit "$TAG" --title "$TITLE" --notes-file "$NOTES_FILE"
-          else
-            gh release create "$TAG" \
-              tiktok-rv-original.apk \
-              tiktok-rv-original.apk.sha256 \
-              signing-certificate.txt \
-              --target "$GITHUB_SHA" \
-              --title "$TITLE" \
-              --notes-file "$NOTES_FILE"
-          fi
+          gh release create "$TAG" \
+            tiktok-rv-original.apk \
+            tiktok-rv-original.apk.sha256 \
+            signing-certificate.txt \
+            --target "$GITHUB_SHA" \
+            --title "$TITLE" \
+            --notes-file "$NOTES_FILE"
