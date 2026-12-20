@@ -3,7 +3,9 @@ set -euo pipefail
 
 package=com.zhiliaoapp.musically
 apk=${1:-tiktok-rv-original.apk}
-adb shell getprop ro.product.cpu.abilist
+abis=$(adb shell getprop ro.product.cpu.abilist)
+echo "Emulator ABIs: $abis"
+[[ "$abis" == *arm64-v8a* ]]
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb install -r "$apk"
@@ -11,7 +13,7 @@ adb logcat -c
 
 diagnostics() {
   adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
-  adb logcat -b crash -d | tail -100 || true
+  adb logcat -b crash -d | tail -120 || true
   adb logcat -d -s ActivityTaskManager ActivityManager | tail -45 || true
 }
 trap diagnostics ERR
