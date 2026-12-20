@@ -4,55 +4,42 @@
 [![Latest release](https://img.shields.io/github/v/release/Pupokman/tiktok-rv_testing)](https://github.com/Pupokman/tiktok-rv_testing/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Pupokman/tiktok-rv_testing/total)](https://github.com/Pupokman/tiktok-rv_testing/releases)
 
-> **Это форк, а не оригинальный TikTok-RV.** Исходный проект: [thelok1s/tiktok-rv](https://github.com/thelok1s/tiktok-rv). Этот репозиторий появился как совместимый форк для свежих версий TikTok, когда upstream-сборки начали ломаться на новой структуре split APK.
+> **Неофициальная сборка TikTok.** Это форк [thelok1s/tiktok-rv](https://github.com/thelok1s/tiktok-rv). TikTok и ByteDance не выпускают и не поддерживают эти APK.
 
-Форк сохраняет исходный набор ReVanced-патчей, но исправляет саму сборку Universal APK: выбирается настоящий base APK, после патчинга возвращаются все необходимые split-модули, а релизы подписываются одним постоянным ключом.
-
-Текущая рабочая база протестирована на Android-эмуляторе: установка, запуск и функции модифицированного TikTok работают.
+Форк собирает один APK для Android из модулей глобальной версии TikTok (`com.zhiliaoapp.musically`). Все релизы начиная с `v46.8.3-fixed.1` подписаны одним ключом.
 
 ## Скачать и установить
 
-Готовые APK находятся в [Releases](../../releases).
+[Скачать APK последнего релиза](https://github.com/Pupokman/tiktok-rv_testing/releases/latest/download/tiktok-rv-original.apk) · [Описание и контрольная сумма](https://github.com/Pupokman/tiktok-rv_testing/releases/latest)
 
-Скачайте `tiktok-rv-original.apk` и установите его как обычный APK. SAI и ручная установка split APK не нужны.
+Установите `tiktok-rv-original.apk` поверх предыдущего релиза этого форка. Слово `original` в имени файла указывает на глобальную версию TikTok. APK модифицирован.
 
-Если у вас стоит одна из ранних тестовых сборок этого форка, удалите её перед первой установкой релизной версии: тестовые APK подписывались одноразовыми ключами. После перехода на релизную подпись следующие версии можно будет устанавливать поверх текущей как обычное обновление.
+Если установлен TikTok из Google Play или ранняя тестовая сборка с другой подписью, Android не примет обновление поверх неё. Сохраните важные черновики перед удалением приложения.
+
+## Где искать настройки
+
+Откройте **Профиль → ☰ → Настройки и конфиденциальность → Условия и политики → ReVanced settings**. Пункт находится вверху экрана «Условия и политики».
 
 ## Что исправлено в этом форке
 
-Свежие версии TikTok распространяются набором split APK. В старой логике сборки появились две проблемы:
+Часть кода ленты и настроек TikTok может находиться в отдельных модулях, например `df_a_dex.apk`. Раньше сборка применяла патчи только к базовому APK. В [сборке 47.7.3](https://github.com/Pupokman/tiktok-rv_testing/actions/runs/43562065149) ReVanced записал APK, хотя не смог применить патчи настроек, фильтра ленты, скорости воспроизведения и Clear Display.
 
-- в качестве base APK мог ошибочно выбираться крупный dynamic-feature split вроде `df_a_dex.apk`;
-- после патчинга при merge сохранялись только `config.*` splits, хотя TikTok также требует dynamic-feature, dex, asset и resource splits во время запуска.
-
-В результате часть APK не устанавливалась, а часть могла показать splash screen и сразу завершиться.
-
-Здесь схема сборки другая:
-
-1. Находится и проверяется настоящий `com.zhiliaoapp.musically` base APK.
-2. ReVanced патчит только base.
-3. Пропатченный base заменяет оригинальный base.
-4. Все остальные исходные splits возвращаются без потерь.
-5. APKEditor собирает единый APK, после чего он подписывается и проверяется `apksigner`.
+Начиная с [48.3.3](https://github.com/Pupokman/tiktok-rv_testing/releases/tag/v48.3.3-fixed.1) APKEditor сначала объединяет базовый APK со всеми модулями. Затем ReVanced применяет патчи к полному APK. Если хотя бы для одного из восьми патчей нет подтверждения успеха, сборка останавливается до подписания и публикации.
 
 ## Патчи
 
-В сборку входят:
-
-- меню ReVanced в настройках TikTok;
-- фильтрация рекламы в ленте и автопропуск части рекламных вставок;
-- отключение обязательного экрана входа;
-- скачивание видео и удаление watermark там, где это позволяет текущая серверная логика TikTok;
-- управление скоростью воспроизведения;
-- принудительный seekbar;
-- запоминание Clear Display;
+- меню ReVanced в настройках TikTok
+- фильтрация рекламы в ленте и автопропуск части рекламных вставок
+- отключение обязательного экрана входа
+- скачивание видео и удаление водяного знака там, где это позволяет текущая серверная логика TikTok
+- управление скоростью воспроизведения
+- показ полосы прокрутки видео
+- запоминание Clear Display
 - подмена SIM-региона, по умолчанию на Латвию.
-
-Патчи находятся в `revanced-patches` и собираются из исходников внутри репозитория.
 
 ## Вход в аккаунт
 
-Из-за патча отключения обязательного входа стандартные кнопки авторизации могут работать нестабильно. Если обычный вход не проходит:
+Из-за патча отключения обязательного входа стандартные кнопки авторизации могут работать нестабильно. Если обычный вход не проходит, попробуйте восстановление аккаунта.
 
 1. Откройте **Need help logging in?** / **Recover Your Account**.
 2. Укажите почту, username или номер телефона.
@@ -63,61 +50,45 @@
 
 Все релизные сборки этого форка подписываются одним постоянным ключом.
 
-SHA-256 сертификата:
+SHA-256 сертификата
 
 ```text
 B2:6B:CE:54:24:44:C1:26:40:48:57:C1:4D:36:47:0A:F3:24:52:E9:CE:D4:0A:34:A1:0C:FF:FB:47:10:1F:0F
 ```
 
-Workflow проверяет fingerprint перед публикацией. Если ключ не совпадает, релизная сборка завершается ошибкой.
-
 ## Сборка
 
-Релизный pipeline находится в `.github/workflows/build-release.yml` и делает следующее:
+[GitHub Actions](.github/workflows/build-release.yml) загружает TikTok из Google Play через `gplaydl`. Если скачать его не удалось, сборка пробует APKPure через `apkeep`. Патчи компилируются из `revanced-patches`. Ключ подписи хранится в GitHub Actions Secrets.
 
-1. загружает актуальный TikTok из Google Play через `gplaydl` с fallback на APKPure через `apkeep`;
-2. собирает локальное дерево ReVanced patches;
-3. патчит base APK через `revanced-cli`;
-4. объединяет его со всеми исходными non-base splits через APKEditor;
-5. восстанавливает signing key из GitHub Actions Secret;
-6. подписывает и проверяет APK;
-7. публикует artifact и GitHub Release.
-
-Приватный signing key в репозиторий не коммитится.
+Перед публикацией сборка проверяет результаты ReVanced, имя пакета, версию, наличие AndroidManifest.xml и сертификат подписи. Установку, запуск и воспроизведение видео нужно проверять отдельно. В [истории релизов](https://github.com/Pupokman/tiktok-rv_testing/releases) повторные сборки одной версии получают отдельные номера.
 
 ## Upstream и лицензия
 
 Этот форк основан на [thelok1s/tiktok-rv](https://github.com/thelok1s/tiktok-rv) и использует инструменты и код экосистемы ReVanced.
-
-Также используются:
 
 - [gplaydl](https://github.com/rehmatworks/gplaydl)
 - [revanced-cli](https://github.com/ReVanced/revanced-cli)
 - [revanced-patcher](https://github.com/ReVanced/revanced-patcher)
 - [APKEditor](https://github.com/REAndroid/APKEditor)
 
-Код патчей в `revanced-patches` распространяется по GPLv3; см. [LICENSE](LICENSE).
+Код патчей в `revanced-patches` распространяется по [GPLv3](LICENSE).
 
 ---
 
 ## English
 
-This is a **compatibility fork**, not the original TikTok-RV project. Upstream: [thelok1s/tiktok-rv](https://github.com/thelok1s/tiktok-rv).
+This is an **unofficial TikTok build** and a fork of [thelok1s/tiktok-rv](https://github.com/thelok1s/tiktok-rv). TikTok and ByteDance do not publish or support these APKs.
 
-The fork keeps the same ReVanced-oriented patch set but fixes packaging for recent TikTok split-APK layouts:
+[Download the latest APK](https://github.com/Pupokman/tiktok-rv_testing/releases/latest/download/tiktok-rv-original.apk) · [Release notes and checksum](https://github.com/Pupokman/tiktok-rv_testing/releases/latest)
 
-- selects and validates the real TikTok base APK;
-- patches only the base;
-- preserves every required non-base split before the universal merge;
-- signs releases with one persistent key so future versions can update in place;
-- verifies the release certificate before publishing.
+The filename `tiktok-rv-original.apk` refers to the global TikTok package. The APK is patched. Releases since `v46.8.3-fixed.1` share one signing key and should update in place. If you need to uninstall a differently signed build, save your drafts first.
 
-Download the current APK from [Releases](../../releases). If you installed an earlier test build from this fork, uninstall it once before installing the first release-signed build because those tests used disposable keys.
+Open **Profile → ☰ → Settings and privacy → Terms and policies → ReVanced settings**.
 
-Release certificate SHA-256:
+Starting with 48.3.3, the build merges all split APKs before patching so ReVanced can find code in feature modules. It checks that all eight patches succeeded and verifies the package, version, manifest and signing certificate. Installation and playback still need testing on a device.
+
+Release certificate SHA-256
 
 ```text
 B2:6B:CE:54:24:44:C1:26:40:48:57:C1:4D:36:47:0A:F3:24:52:E9:CE:D4:0A:34:A1:0C:FF:FB:47:10:1F:0F
 ```
-
-The current build has been tested on an Android emulator and installs, launches and runs the patched TikTok functionality correctly.
