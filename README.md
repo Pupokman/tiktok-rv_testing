@@ -18,13 +18,19 @@
 
 ## Где искать настройки
 
-Откройте **Профиль → ☰ → Настройки и конфиденциальность → Условия и политики → ReVanced settings**. Пункт находится вверху экрана «Условия и политики».
+Откройте **Профиль → ☰ → Настройки и конфиденциальность → Условия и политики → Настройки ReVanced**. При русской локали меню открывается на русском, в остальных случаях на английском.
+
+### О приложении и другие настройки
+
+- **О моде** показывает точный номер сборки и открывает этот форк на GitHub.
+- **Проверить обновления** запрашивает последний релиз с GitHub только по нажатию. Если доступна новая версия или новая сборка той же версии, нажмите на появившийся номер, чтобы открыть релиз. Установка остаётся ручной.
+- **Очищать ссылки TikTok** убирает известные метки вроде `_t`, `_r` и `utm_source` из обычного текста при копировании и отправке через Android. Параметры вроде `t=38` сохраняются. Короткие ссылки не разворачиваются.
 
 ## Что исправлено в этом форке
 
 Часть кода ленты и настроек TikTok может находиться в отдельных модулях, например `df_a_dex.apk`. Раньше сборка применяла патчи только к базовому APK. В [сборке 47.7.3](https://github.com/Pupokman/tiktok-rv_testing/actions/runs/43562065149) ReVanced записал APK, хотя не смог применить патчи настроек, фильтра ленты, скорости воспроизведения и Clear Display.
 
-Начиная с [48.3.3](https://github.com/Pupokman/tiktok-rv_testing/releases/tag/v48.3.3-fixed.1) APKEditor сначала объединяет базовый APK со всеми модулями. Затем ReVanced применяет патчи к полному APK. Если хотя бы для одного из восьми патчей нет подтверждения успеха, сборка останавливается до подписания и публикации.
+Начиная с [48.3.3](https://github.com/Pupokman/tiktok-rv_testing/releases/tag/v48.3.3-fixed.1) APKEditor сначала объединяет базовый APK со всеми модулями. Затем ReVanced применяет патчи к полному APK. В [48.3.3 (сборка 2)](https://github.com/Pupokman/tiktok-rv_testing/releases/tag/v48.3.3-fixed.2) добавлен девятый патч для очистки ссылок. Если ReVanced не подтвердит применение каждого патча, сборка остановится до подписания.
 
 ## Патчи
 
@@ -34,6 +40,7 @@
 - скачивание видео и удаление водяного знака там, где это позволяет текущая серверная логика TikTok
 - управление скоростью воспроизведения
 - показ полосы прокрутки видео
+- очистка текстовых ссылок TikTok при копировании и отправке
 - запоминание Clear Display
 - подмена SIM-региона, по умолчанию на Латвию.
 
@@ -60,7 +67,11 @@ B2:6B:CE:54:24:44:C1:26:40:48:57:C1:4D:36:47:0A:F3:24:52:E9:CE:D4:0A:34:A1:0C:FF
 
 [GitHub Actions](.github/workflows/build-release.yml) загружает TikTok из Google Play через `gplaydl`. Если скачать его не удалось, сборка пробует APKPure через `apkeep`. Патчи компилируются из `revanced-patches`. Ключ подписи хранится в GitHub Actions Secrets.
 
-Перед публикацией сборка проверяет результаты ReVanced, имя пакета, версию, наличие AndroidManifest.xml и сертификат подписи. Установку, запуск и воспроизведение видео нужно проверять отдельно. В [истории релизов](https://github.com/Pupokman/tiktok-rv_testing/releases) повторные сборки одной версии получают отдельные номера.
+Перед публикацией сборка проверяет результаты ReVanced, имя пакета, версию, наличие AndroidManifest.xml и сертификат подписи.
+
+Затем [тест запуска](.github/workflows/check-launch.yml) устанавливает подписанный APK на эмулятор Android 15, запускает TikTok и 30 секунд следит за процессом. В конце тест проверяет, что TikTok на переднем плане, и записывает расход памяти основного процесса (PSS) в лог. При ошибке публикация останавливается. Вход, воспроизведение и работу функций внутри приложения этот тест не проверяет.
+
+В [истории релизов](https://github.com/Pupokman/tiktok-rv_testing/releases) повторные сборки одной версии получают отдельные номера.
 
 ## Upstream и лицензия
 
@@ -83,9 +94,13 @@ This is an **unofficial TikTok build** and a fork of [thelok1s/tiktok-rv](https:
 
 The filename `tiktok-rv-original.apk` refers to the global TikTok package. The APK is patched. Releases since `v46.8.3-fixed.1` share one signing key and should update in place. If you need to uninstall a differently signed build, save your drafts first.
 
-Open **Profile → ☰ → Settings and privacy → Terms and policies → ReVanced settings**.
+Open **Profile → ☰ → Settings and privacy → Terms and policies → ReVanced settings**. Russian locales get Russian labels. Other locales use English.
 
-Starting with 48.3.3, the build merges all split APKs before patching so ReVanced can find code in feature modules. It checks that all eight patches succeeded and verifies the package, version, manifest and signing certificate. Installation and playback still need testing on a device.
+Under **Miscellaneous**, tap **About the mod** for the build tag and fork link. **Check for updates** queries GitHub on demand and compares the TikTok version and fork revision. Tap a newer tag to view the release. Installation is manual.
+
+**Sanitize sharing links** removes known tracking parameters from plain-text TikTok links copied or shared through Android. It keeps timestamps and does not expand short links.
+
+Starting with 48.3.3, the build merges all split APKs before patching so ReVanced can find code in feature modules. Starting with build 2, it checks that all nine patches succeeded and verifies the package, version, manifest and signing certificate. Before publishing, an Android 15 emulator installs the signed APK, launches it, monitors its process for 30 seconds and checks that TikTok is in the foreground. This test does not cover playback or sign-in.
 
 Release certificate SHA-256
 
